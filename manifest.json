@@ -1,0 +1,11 @@
+
+{
+  "name": "Galaxy Run",
+  "short_name": "Galaxy Run",
+  "description": "Jogo espacial Galaxy Run",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#030611",
+  "theme_color": "#030611"
+}

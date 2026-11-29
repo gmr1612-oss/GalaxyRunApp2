@@ -1,0 +1,905 @@
+
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#030611">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Galaxy Run</title>
+
+<style>
+*{box-sizing:border-box;touch-action:manipulation}
+body{margin:0;background:#030611;color:white;font-family:Arial,sans-serif;text-align:center;overflow-x:hidden}
+h1{margin:12px 0 4px;font-size:30px;letter-spacing:4px;color:#7eeaff;text-shadow:0 0 15px #00aaff}
+#informacoes{margin:8px;font-size:15px;color:#c8eaff}
+#jogo{display:block;margin:8px auto;width:min(96vw,430px);height:auto;aspect-ratio:2/3;border:2px solid #174b83;border-radius:12px;background:#050a1c;box-shadow:0 0 25px #003b75}
+button{border:1px solid #45cfff;background:linear-gradient(#123c68,#07182e);color:white;border-radius:12px;padding:12px 18px;font-size:16px;font-weight:bold;margin:5px;box-shadow:0 0 10px #0077bb55}
+button:active{transform:scale(.96);background:#1765a0}
+#controles{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.controle{width:75px;height:58px;font-size:25px;padding:5px}
+#laser{width:125px;background:linear-gradient(#762727,#300c18);border-color:#ff5c6c}
+#loja{background:linear-gradient(#5c3b13,#241507);border-color:#ffce55;color:#ffdf79}
+#painelLoja{display:none;width:min(94vw,430px);margin:10px auto 20px;padding:12px;background:#09152b;border:1px solid #28669b;border-radius:14px}
+.itemLoja{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#101f38;border-radius:10px;padding:8px;margin:7px 0}
+.itemLoja button{margin:0;padding:9px;font-size:13px}
+.corNave{width:28px;height:28px;border-radius:50%;border:2px solid white;display:inline-block;margin-right:8px;vertical-align:middle}
+#mensagem{color:#ffe27a;min-height:22px;font-size:14px}
+</style>
+</head>
+
+<body>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js")
+      .then(() => console.log("Galaxy Run preparado"))
+      .catch(err => console.error("Erro:", err));
+  });
+}
+</script>
+<h1>GALAXY RUN</h1>
+
+<div id="informacoes">
+Pontos: <span id="pontos">0</span> |
+Recorde: <span id="recorde">0</span> |
+<span style="color:#ffd65c">🪙 <span id="saldo">0</span></span>
+</div>
+
+<canvas id="jogo" width="400" height="600"></canvas>
+
+<div id="mensagem">Prepare sua nave!</div>
+
+<div id="controles">
+<button id="jogar">🚀 JOGAR</button>
+<button id="loja">🛒 LOJA</button>
+</div>
+
+<div id="controlesJogo" style="display:none">
+<button class="controle" id="esquerda">◀</button>
+<button id="laser">🔴 LASER</button>
+<button class="controle" id="direita">▶</button>
+</div>
+
+<div id="painelLoja">
+<h2>🛒 Loja de Naves</h2>
+<p>Suas moedas: 🪙 <span id="saldoLoja">0</span></p>
+<div id="itensLoja"></div>
+<button id="fecharLoja">VOLTAR</button>
+</div>
+
+<script>
+const canvas=document.getElementById("jogo");
+const ctx=canvas.getContext("2d");
+const W=canvas.width,H=canvas.height;
+
+const pontosTexto=document.getElementById("pontos");
+const recordeTexto=document.getElementById("recorde");
+const saldoTexto=document.getElementById("saldo");
+const mensagem=document.getElementById("mensagem");
+const botaoJogar=document.getElementById("jogar");
+const botaoLoja=document.getElementById("loja");
+const controlesJogo=document.getElementById("controlesJogo");
+const painelLoja=document.getElementById("painelLoja");
+
+let estado="menu",pontos=0;
+let recorde=Number(localStorage.getItem("recordeNave")||0);
+let moedas=Number(localStorage.getItem("moedasGalaxy")||0);
+
+let compradas=JSON.parse(localStorage.getItem("navesCompradasGalaxy")||'["azul"]');
+let naveSelecionada=localStorage.getItem("naveGalaxy")||"azul";
+
+const naves=[
+{id:"azul",nome:"Azul",cor:"#28baff",preco:0},
+{id:"vermelha",nome:"Vermelha",cor:"#ff4b5c",preco:30},
+{id:"verde",nome:"Verde",cor:"#45ff9a",preco:50},
+{id:"roxa",nome:"Roxa",cor:"#b66cff",preco:100},
+{id:"dourada",nome:"Dourada",cor:"#ffd34d",preco:200}
+];
+
+recordeTexto.textContent=recorde;
+saldoTexto.textContent=moedas;
+
+let nave={x:W/2,y:H-90,velocidade:270,largura:38,altura:48};
+
+let meteoros=[],lasers=[],moedasCaindo=[],tirosMonstro=[],particulas=[],estrelas=[],poderesCaindo=[];
+
+let segurandoEsquerda=false,segurandoDireita=false,segurandoLaser=false;
+
+let tempoMeteoro=0,tempoLaser=0,tempoDecolagem=0,tempo=0;
+let proximoMonstro=50,monstro=null;
+
+let bonusAtivos={duplo:0,rapido:0,ricochete:0};
+let escudoDisponivel=false;
+
+function salvarMoedas(){
+localStorage.setItem("moedasGalaxy",moedas);
+saldoTexto.textContent=moedas;
+document.getElementById("saldoLoja").textContent=moedas;
+}
+
+function salvarRecorde(){
+if(pontos>recorde){
+recorde=pontos;
+localStorage.setItem("recordeNave",recorde);
+recordeTexto.textContent=recorde;
+}
+}
+
+function naveCor(){
+const item=naves.find(n=>n.id===naveSelecionada);
+return item?item.cor:"#28baff";
+}
+
+function criarEstrelas(){
+estrelas=[];
+for(let i=0;i<110;i++){
+estrelas.push({
+x:Math.random()*W,
+y:Math.random()*H,
+tamanho:Math.random()*2+.5,
+velocidade:Math.random()*35+15
+});
+}
+}
+
+function desenharEstrelas(dt){
+for(const e of estrelas){
+e.y+=e.velocidade*dt;
+if(e.y>H){e.y=0;e.x=Math.random()*W;}
+ctx.fillStyle="rgba(180,220,255,.8)";
+ctx.fillRect(e.x,e.y,e.tamanho,e.tamanho);
+}
+}
+
+function desenharNave(){
+ctx.save();
+ctx.translate(nave.x,nave.y);
+const cor=naveCor();
+
+if(escudoDisponivel){
+ctx.strokeStyle="#44ff99";
+ctx.lineWidth=3;
+ctx.shadowBlur=18;
+ctx.shadowColor="#44ff99";
+ctx.beginPath();
+ctx.arc(0,0,40,0,Math.PI*2);
+ctx.stroke();
+}
+
+ctx.shadowBlur=18;
+ctx.shadowColor=cor;
+
+ctx.fillStyle="#ff9b36";
+ctx.beginPath();
+ctx.moveTo(-10,17);ctx.lineTo(-5,34+Math.random()*8);ctx.lineTo(0,17);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(5,17);ctx.lineTo(10,34+Math.random()*8);ctx.lineTo(15,17);
+ctx.fill();
+
+ctx.fillStyle=cor;
+ctx.beginPath();
+ctx.moveTo(-8,-5);ctx.lineTo(-29,18);ctx.lineTo(-13,14);
+ctx.lineTo(0,23);ctx.lineTo(13,14);ctx.lineTo(29,18);
+ctx.lineTo(8,-5);ctx.closePath();ctx.fill();
+
+const grad=ctx.createLinearGradient(0,-28,0,22);
+grad.addColorStop(0,"#ffffff");
+grad.addColorStop(.3,cor);
+grad.addColorStop(1,"#123b75");
+
+ctx.fillStyle=grad;
+ctx.beginPath();
+ctx.moveTo(0,-28);ctx.lineTo(12,13);ctx.lineTo(0,22);
+ctx.lineTo(-12,13);ctx.closePath();ctx.fill();
+
+ctx.fillStyle="#9df6ff";
+ctx.beginPath();
+ctx.ellipse(0,-5,5,11,0,0,Math.PI*2);
+ctx.fill();
+
+ctx.restore();
+}
+
+function criarMeteoro(){
+const especial=Math.random()<.16;
+
+meteoros.push({
+x:Math.random()*(W-40)+20,
+y:-35,
+raio:especial?23:Math.random()*12+16,
+velocidade:75+Math.random()*45+pontos*.08,
+rotacao:Math.random()*6,
+giro:Math.random()*2-1,
+especial:especial
+});
+}
+
+function desenharMeteoro(m){
+ctx.save();
+ctx.translate(m.x,m.y);
+ctx.rotate(m.rotacao);
+
+ctx.shadowBlur=m.especial?25:10;
+ctx.shadowColor=m.especial?"#ffe45c":"#ff613b";
+
+const grad=ctx.createRadialGradient(-5,-7,2,0,0,m.raio);
+grad.addColorStop(0,m.especial?"#fff4a0":"#ffb47b");
+grad.addColorStop(.5,m.especial?"#d8a347":"#a94c37");
+grad.addColorStop(1,"#46202b");
+
+ctx.fillStyle=grad;
+ctx.beginPath();
+
+for(let i=0;i<9;i++){
+const a=i*Math.PI*2/9;
+const r=m.raio*(.75+Math.random()*.25);
+const x=Math.cos(a)*r,y=Math.sin(a)*r;
+if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+}
+ctx.closePath();ctx.fill();
+
+ctx.fillStyle="#562a2d";
+ctx.beginPath();
+ctx.arc(-5,-3,4,0,Math.PI*2);
+ctx.arc(7,5,3,0,Math.PI*2);
+ctx.fill();
+
+if(m.especial){
+ctx.strokeStyle="#ffe45c";
+ctx.lineWidth=3;
+ctx.beginPath();
+ctx.arc(0,0,m.raio+5,0,Math.PI*2);
+ctx.stroke();
+}
+
+ctx.restore();
+}
+
+function criarLaser(x=nave.x){
+lasers.push({x:x,y:nave.y-25,velocidade:480,ricochete:bonusAtivos.ricochete>0});
+}
+
+function disparar(){
+if(bonusAtivos.duplo>0){
+criarLaser(nave.x-12);
+criarLaser(nave.x+12);
+}else criarLaser();
+}
+
+function desenharLaser(l){
+ctx.save();
+ctx.shadowBlur=15;
+ctx.shadowColor=l.ricochete?"#cc66ff":"#5affff";
+ctx.strokeStyle=l.ricochete?"#cc66ff":"#aaffff";
+ctx.lineWidth=4;
+ctx.beginPath();
+ctx.moveTo(l.x,l.y);
+ctx.lineTo(l.x,l.y-18);
+ctx.stroke();
+ctx.restore();
+}
+
+function criarMoeda(x,y){
+moedasCaindo.push({x:x,y:y,velocidade:95,raio:11,brilho:Math.random()*5});
+}
+
+function desenharMoeda(m){
+ctx.save();
+ctx.translate(m.x,m.y);
+ctx.shadowBlur=14;
+ctx.shadowColor="#ffd34d";
+
+const grad=ctx.createRadialGradient(-3,-4,1,0,0,13);
+grad.addColorStop(0,"#fff6a5");
+grad.addColorStop(.5,"#ffcf37");
+grad.addColorStop(1,"#a66a13");
+
+ctx.fillStyle=grad;
+ctx.beginPath();
+ctx.arc(0,0,m.raio,0,Math.PI*2);
+ctx.fill();
+
+ctx.strokeStyle="#fff1a0";
+ctx.lineWidth=2;
+ctx.stroke();
+
+ctx.fillStyle="#8c5b08";
+ctx.font="bold 14px Arial";
+ctx.textAlign="center";
+ctx.textBaseline="middle";
+ctx.fillText("$",0,1);
+ctx.restore();
+}
+
+function criarParticulas(x,y,cor){
+for(let i=0;i<12;i++){
+particulas.push({
+x:x,y:y,
+vx:(Math.random()-.5)*180,
+vy:(Math.random()-.5)*180,
+vida:.5,cor:cor
+});
+}
+}
+
+function desenharParticulas(dt){
+for(let i=particulas.length-1;i>=0;i--){
+const p=particulas[i];
+p.x+=p.vx*dt;p.y+=p.vy*dt;p.vida-=dt;
+
+ctx.globalAlpha=Math.max(0,p.vida*2);
+ctx.fillStyle=p.cor;
+ctx.fillRect(p.x,p.y,4,4);
+ctx.globalAlpha=1;
+
+if(p.vida<=0)particulas.splice(i,1);
+}
+}
+
+function criarMonstro(){
+monstro={x:W/2,y:90,vx:100,hp:6,tempoTiro:1};
+mensagem.textContent="⚠️ MONSTRO DETECTADO!";
+}
+
+function desenharMonstro(){
+if(!monstro)return;
+ctx.save();
+ctx.translate(monstro.x,monstro.y);
+ctx.shadowBlur=20;ctx.shadowColor="#ff3dba";
+
+ctx.fillStyle="#a832a0";
+ctx.beginPath();
+ctx.moveTo(-35,-10);ctx.lineTo(-20,-28);ctx.lineTo(-8,-17);
+ctx.lineTo(8,-17);ctx.lineTo(20,-28);ctx.lineTo(35,-10);
+ctx.lineTo(28,18);ctx.lineTo(0,28);ctx.lineTo(-28,18);
+ctx.closePath();ctx.fill();
+
+ctx.fillStyle="#ff7be8";
+ctx.fillRect(-20,-5,12,8);
+ctx.fillRect(8,-5,12,8);
+
+ctx.fillStyle="#ff4b6e";
+ctx.fillRect(-30,-42,60*(monstro.hp/6),5);
+ctx.restore();
+}
+
+function colisao(a,b,distancia){
+const dx=a.x-b.x,dy=a.y-b.y;
+return Math.sqrt(dx*dx+dy*dy)<distancia;
+}
+
+// SISTEMA DE BÔNUS
+
+function criarBonus(x,y){
+const tipos=["duplo","escudo","rapido","ricochete"];
+const tipo=tipos[Math.floor(Math.random()*tipos.length)];
+
+poderesCaindo.push({x:x,y:y,tipo:tipo,velocidade:100,raio:13});
+}
+
+function desenharBonus(p){
+const cores={
+duplo:"#55eaff",
+escudo:"#44ff99",
+rapido:"#ff9933",
+ricochete:"#cc66ff"
+};
+
+const simbolos={
+duplo:"2X",
+escudo:"S",
+rapido:"F",
+ricochete:"R"
+};
+
+ctx.save();
+ctx.translate(p.x,p.y);
+ctx.shadowBlur=18;
+ctx.shadowColor=cores[p.tipo];
+ctx.fillStyle=cores[p.tipo];
+
+ctx.beginPath();
+ctx.arc(0,0,13,0,Math.PI*2);
+ctx.fill();
+
+ctx.fillStyle="#071020";
+ctx.font="bold 13px Arial";
+ctx.textAlign="center";
+ctx.textBaseline="middle";
+ctx.fillText(simbolos[p.tipo],0,1);
+ctx.restore();
+}
+
+function ativarBonus(tipo){
+if(tipo==="escudo"){
+escudoDisponivel=true;
+}else{
+bonusAtivos[tipo]=7;
+}
+
+const nomes={
+duplo:"TIRO DUPLO",
+escudo:"ESCUDO",
+rapido:"LASER RÁPIDO",
+ricochete:"LASER RICOCHETE"
+};
+
+mensagem.textContent="BÔNUS: "+nomes[tipo]+"!";
+}
+
+function atualizarBonus(dt){
+for(const tipo of ["duplo","rapido","ricochete"]){
+if(bonusAtivos[tipo]>0){
+bonusAtivos[tipo]-=dt;
+if(bonusAtivos[tipo]<=0)bonusAtivos[tipo]=0;
+}
+}
+}
+
+function desenharIndicadorBonus(){
+const ativos=[];
+
+if(bonusAtivos.duplo>0)ativos.push("2X "+Math.ceil(bonusAtivos.duplo));
+if(bonusAtivos.rapido>0)ativos.push("LASER "+Math.ceil(bonusAtivos.rapido));
+if(bonusAtivos.ricochete>0)ativos.push("RICOCHETE "+Math.ceil(bonusAtivos.ricochete));
+if(escudoDisponivel)ativos.push("ESCUDO");
+
+if(!ativos.length)return;
+
+ctx.save();
+ctx.fillStyle="#ffffff";
+ctx.font="bold 14px Arial";
+ctx.textAlign="center";
+ctx.fillText(ativos.join(" | "),W/2,35);
+ctx.restore();
+}
+
+function atualizar(dt){
+tempo+=dt;
+
+if(estado==="decolando"){
+tempoDecolagem+=dt;
+nave.y-=180*dt;
+
+if(tempoDecolagem>=1.6){
+estado="jogando";
+nave.y=H-90;
+botaoJogar.style.display="none";
+controlesJogo.style.display="block";
+mensagem.textContent="Destrua os meteoros!";
+}
+return;
+}
+
+if(estado!=="jogando")return;
+
+atualizarBonus(dt);
+
+if(segurandoEsquerda)nave.x-=nave.velocidade*dt;
+if(segurandoDireita)nave.x+=nave.velocidade*dt;
+nave.x=Math.max(25,Math.min(W-25,nave.x));
+
+tempoMeteoro+=dt;
+if(tempoMeteoro>=Math.max(.45,.9-pontos*.001)){
+tempoMeteoro=0;
+criarMeteoro();
+}
+
+tempoLaser+=dt;
+const intervaloLaser=bonusAtivos.rapido>0?.09:.22;
+
+if(segurandoLaser&&tempoLaser>=intervaloLaser){
+tempoLaser=0;
+disparar();
+}
+
+// Atualizar lasers
+for(let i=lasers.length-1;i>=0;i--){
+const l=lasers[i];
+l.y-=l.velocidade*dt;
+if(l.y<-20)lasers.splice(i,1);
+}
+
+// Meteoros
+for(let i=meteoros.length-1;i>=0;i--){
+const m=meteoros[i];
+
+m.y+=m.velocidade*dt;
+m.rotacao+=m.giro*dt;
+
+if(colisao(m,nave,m.raio+18)){
+if(escudoDisponivel){
+escudoDisponivel=false;
+criarParticulas(nave.x,nave.y,"#44ff99");
+mensagem.textContent="ESCUDO PROTEGEU SUA NAVE!";
+meteoros.splice(i,1);
+continue;
+}
+fimDeJogo();
+return;
+}
+
+if(m.y>H+40){
+meteoros.splice(i,1);
+continue;
+}
+
+for(let j=lasers.length-1;j>=0;j--){
+const l=lasers[j];
+
+if(colisao(m,l,m.raio+5)){
+criarParticulas(m.x,m.y,m.especial?"#ffe45c":"#ff8844");
+
+pontos+=5;
+pontosTexto.textContent=pontos;
+salvarRecorde();
+
+if(m.especial&&Math.random()<.75){
+criarBonus(m.x,m.y);
+}
+
+if(Math.random()<.35){
+criarMoeda(m.x,m.y);
+}
+
+// Ricochete
+if(l.ricochete){
+let atingidos=0;
+
+for(let k=meteoros.length-1;k>=0;k--){
+if(k===i)continue;
+const outro=meteoros[k];
+
+const dx=outro.x-m.x;
+const dy=outro.y-m.y;
+const dist=Math.sqrt(dx*dx+dy*dy);
+
+if(dist<110&&atingidos<2){
+criarParticulas(outro.x,outro.y,"#cc66ff");
+pontos+=5;
+atingidos++;
+
+if(outro.especial&&Math.random()<.75){
+criarBonus(outro.x,outro.y);
+}
+
+if(Math.random()<.35){
+criarMoeda(outro.x,outro.y);
+}
+
+meteoros.splice(k,1);
+if(k<i)i--;
+}
+}
+pontosTexto.textContent=pontos;
+salvarRecorde();
+}
+
+meteoros.splice(i,1);
+lasers.splice(j,1);
+
+if(pontos>=proximoMonstro&&!monstro){
+criarMonstro();
+proximoMonstro+=50;
+}
+
+break;
+}
+}
+}
+
+// Bônus caindo
+for(let i=poderesCaindo.length-1;i>=0;i--){
+const p=poderesCaindo[i];
+p.y+=p.velocidade*dt;
+
+if(colisao(p,nave,p.raio+18)){
+ativarBonus(p.tipo);
+criarParticulas(p.x,p.y,"#ffffff");
+poderesCaindo.splice(i,1);
+continue;
+}
+
+if(p.y>H+30)poderesCaindo.splice(i,1);
+}
+
+// Moedas
+for(let i=moedasCaindo.length-1;i>=0;i--){
+const m=moedasCaindo[i];
+m.y+=m.velocidade*dt;
+
+if(colisao(m,nave,m.raio+18)){
+moedas++;
+salvarMoedas();
+criarParticulas(m.x,m.y,"#ffd34d");
+moedasCaindo.splice(i,1);
+mensagem.textContent="+1 moeda!";
+continue;
+}
+
+if(m.y>H+20)moedasCaindo.splice(i,1);
+}
+
+// Monstro
+if(monstro){
+monstro.x+=monstro.vx*dt;
+
+if(monstro.x<45||monstro.x>W-45)monstro.vx*=-1;
+
+monstro.tempoTiro-=dt;
+
+if(monstro.tempoTiro<=0){
+tirosMonstro.push({x:monstro.x,y:monstro.y+25,velocidade:190});
+monstro.tempoTiro=1.2;
+}
+
+for(let i=lasers.length-1;i>=0;i--){
+const l=lasers[i];
+
+if(colisao(monstro,l,35)){
+monstro.hp--;
+lasers.splice(i,1);
+criarParticulas(monstro.x,monstro.y,"#ff5bdf");
+
+if(monstro.hp<=0){
+pontos+=25;
+pontosTexto.textContent=pontos;
+salvarRecorde();
+criarParticulas(monstro.x,monstro.y,"#ffd34d");
+monstro=null;
+mensagem.textContent="Monstro derrotado! +25 pontos";
+}
+break;
+}
+}
+}
+
+// Tiros do monstro
+for(let i=tirosMonstro.length-1;i>=0;i--){
+const t=tirosMonstro[i];
+t.y+=t.velocidade*dt;
+
+if(colisao(t,nave,18)){
+if(escudoDisponivel){
+escudoDisponivel=false;
+tirosMonstro.splice(i,1);
+criarParticulas(nave.x,nave.y,"#44ff99");
+mensagem.textContent="ESCUDO PROTEGEU SUA NAVE!";
+continue;
+}
+fimDeJogo();
+return;
+}
+
+if(t.y>H+20)tirosMonstro.splice(i,1);
+}
+}
+
+function desenhar(){
+ctx.clearRect(0,0,W,H);
+
+const fundo=ctx.createLinearGradient(0,0,0,H);
+fundo.addColorStop(0,"#030719");
+fundo.addColorStop(1,"#101a3b");
+ctx.fillStyle=fundo;
+ctx.fillRect(0,0,W,H);
+
+desenharEstrelas(.016);
+
+if(estado==="menu"){
+ctx.fillStyle="#8beaff";
+ctx.textAlign="center";
+ctx.font="bold 22px Arial";
+ctx.fillText("PREPARE-SE",W/2,210);
+
+ctx.font="15px Arial";
+ctx.fillStyle="#c7dfff";
+ctx.fillText("Desvie dos meteoros",W/2,245);
+ctx.fillText("e colete moedas!",W/2,270);
+
+nave.x=W/2;
+nave.y=H-100;
+desenharNave();
+return;
+}
+
+for(const m of meteoros)desenharMeteoro(m);
+for(const l of lasers)desenharLaser(l);
+for(const m of moedasCaindo)desenharMoeda(m);
+for(const p of poderesCaindo)desenharBonus(p);
+
+for(const t of tirosMonstro){
+ctx.fillStyle="#ff4bba";
+ctx.shadowBlur=12;
+ctx.shadowColor="#ff4bba";
+ctx.fillRect(t.x-4,t.y,8,16);
+ctx.shadowBlur=0;
+}
+
+desenharMonstro();
+desenharNave();
+desenharParticulas(.016);
+desenharIndicadorBonus();
+
+if(estado==="fim"){
+ctx.fillStyle="rgba(0,0,0,.65)";
+ctx.fillRect(0,0,W,H);
+
+ctx.fillStyle="#ff526b";
+ctx.font="bold 34px Arial";
+ctx.textAlign="center";
+ctx.fillText("FIM DE JOGO",W/2,H/2-30);
+
+ctx.fillStyle="white";
+ctx.font="20px Arial";
+ctx.fillText("Pontos: "+pontos,W/2,H/2+10);
+}
+}
+
+function fimDeJogo(){
+estado="fim";
+salvarRecorde();
+controlesJogo.style.display="none";
+botaoJogar.style.display="inline-block";
+botaoJogar.textContent="🔄 JOGAR NOVAMENTE";
+
+mensagem.textContent="Você conseguiu "+pontos+" pontos!";
+segurandoEsquerda=false;
+segurandoDireita=false;
+segurandoLaser=false;
+}
+
+function iniciarJogo(){
+if(estado==="jogando"||estado==="decolando")return;
+
+estado="decolando";
+pontos=0;
+pontosTexto.textContent=pontos;
+
+nave.x=W/2;
+nave.y=H-90;
+
+meteoros=[];
+lasers=[];
+moedasCaindo=[];
+tirosMonstro=[];
+particulas=[];
+poderesCaindo=[];
+monstro=null;
+
+bonusAtivos={duplo:0,rapido:0,ricochete:0};
+escudoDisponivel=false;
+
+tempoMeteoro=0;
+tempoLaser=0;
+tempoDecolagem=0;
+proximoMonstro=50;
+
+botaoJogar.style.display="none";
+controlesJogo.style.display="none";
+mensagem.textContent="🚀 Decolando...";
+
+painelLoja.style.display="none";
+}
+
+botaoJogar.addEventListener("click",iniciarJogo);
+
+botaoLoja.addEventListener("click",()=>{
+if(estado==="jogando"||estado==="decolando")return;
+painelLoja.style.display="block";
+botaoJogar.style.display="none";
+botaoLoja.style.display="none";
+atualizarLoja();
+});
+
+document.getElementById("fecharLoja").addEventListener("click",()=>{
+painelLoja.style.display="none";
+botaoJogar.style.display="inline-block";
+botaoLoja.style.display="inline-block";
+});
+
+function atualizarLoja(){
+const lista=document.getElementById("itensLoja");
+lista.innerHTML="";
+document.getElementById("saldoLoja").textContent=moedas;
+
+for(const n of naves){
+const item=document.createElement("div");
+item.className="itemLoja";
+
+const info=document.createElement("div");
+info.style.textAlign="left";
+
+const bolinha=document.createElement("span");
+bolinha.className="corNave";
+bolinha.style.background=n.cor;
+
+info.appendChild(bolinha);
+info.appendChild(document.createTextNode(n.nome));
+
+const botao=document.createElement("button");
+
+if(naveSelecionada===n.id){
+botao.textContent="Selecionada";
+botao.disabled=true;
+}else if(compradas.includes(n.id)){
+botao.textContent="Usar";
+botao.onclick=()=>{
+naveSelecionada=n.id;
+localStorage.setItem("naveGalaxy",naveSelecionada);
+atualizarLoja();
+};
+}else{
+botao.textContent="Comprar "+n.preco;
+if(moedas<n.preco)botao.disabled=true;
+
+botao.onclick=()=>{
+if(moedas<n.preco)return;
+moedas-=n.preco;
+compradas.push(n.id);
+
+localStorage.setItem("navesCompradasGalaxy",JSON.stringify(compradas));
+naveSelecionada=n.id;
+localStorage.setItem("naveGalaxy",naveSelecionada);
+salvarMoedas();
+atualizarLoja();
+};
+}
+
+item.appendChild(info);
+item.appendChild(botao);
+lista.appendChild(item);
+}
+}
+
+function configurarControle(id,iniciar,parar){
+const elemento=document.getElementById(id);
+
+elemento.addEventListener("pointerdown",e=>{
+e.preventDefault();
+iniciar();
+});
+
+elemento.addEventListener("pointerup",parar);
+elemento.addEventListener("pointercancel",parar);
+elemento.addEventListener("pointerleave",parar);
+}
+
+configurarControle("esquerda",
+()=>segurandoEsquerda=true,
+()=>segurandoEsquerda=false);
+
+configurarControle("direita",
+()=>segurandoDireita=true,
+()=>segurandoDireita=false);
+
+configurarControle("laser",
+()=>segurandoLaser=true,
+()=>segurandoLaser=false);
+
+document.addEventListener("pointerup",()=>{
+segurandoEsquerda=false;
+segurandoDireita=false;
+segurandoLaser=false;
+});
+
+let ultimoTempo=0;
+
+function loop(timestamp){
+const dt=Math.min((timestamp-ultimoTempo)/1000||0,.033);
+ultimoTempo=timestamp;
+
+atualizar(dt);
+desenhar();
+requestAnimationFrame(loop);
+}
+
+criarEstrelas();
+atualizarLoja();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
