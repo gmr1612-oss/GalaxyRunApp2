@@ -77,19 +77,43 @@ button:active {
 }
 
 #controles,
-#controlesJogo {
-  display: flex;
+    #controlesJogo {
+  display: none;
+  width: 100%;
   justify-content: center;
   align-items: center;
-  flex-wrap: nowrap;
-  margin: 3px 0;
+  gap: 12px;
+  padding: 8px 10px;
+  margin: 0;
 }
 
 .controle {
-  width: 75px;
-  height: 58px;
-  font-size: 25px;
-  padding: 5px;
+  width: 95px;
+  height: 82px;
+  font-size: 34px;
+  padding: 0;
+  margin: 0;
+  border-radius: 18px;
+  background: linear-gradient(#153c65, #061426);
+  border: 2px solid #45cfff;
+  box-shadow: 0 0 15px #0077bb66;
+}
+
+#laser {
+  width: 145px;
+  height: 82px;
+  margin: 0;
+  border-radius: 18px;
+  font-size: 20px;
+  background: linear-gradient(#8b2638, #350c18);
+  border: 2px solid #ff5c6c;
+  box-shadow: 0 0 15px #ff334455;
+}
+
+#controlesJogo button {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #laser {
